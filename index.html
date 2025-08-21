@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Chatify</title>
+    <!-- Bootstrap 5 CSS -->
+    <link
+      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
+      rel="stylesheet"
+    />
+    <!-- Socket.IO -->
+    <script src="/socket.io/socket.io.js"></script>
+    <!-- Font Awesome (optional) -->
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"
+    />
+    <style>
+      body {
+        background-color: #f8f9fa;
+        height: 100vh;
+      }
+      #authSection {
+        display: flex;
+        min-height: 100vh;
+        justify-content: center;
+        align-items: center;
+        background: linear-gradient(120deg, #a1c4fd 0%, #c2e9fb 100%);
+      }
+      #chatRoom {
+        display: none;
+      }
+      .blur-bg {
+        backdrop-filter: blur(6px);
+      }
+      #messages {
+        max-height: 60vh;
+        overflow-y: auto;
+      }
+      /* Chat message bubble */
+      .message-wrap .user-message {
+        background: #e3f2fd;
+        padding: 10px 16px;
+        border-radius: 15px;
+        margin: 6px 0;
+        max-width: 75%;
+        word-wrap: break-word;
+      }
+      .other-message .user-message {
+        background: #e9ecef;
+        margin-left: auto;
+        margin-right: 0;
+      }
+      #roomStatus {
+        font-size: 0.9rem;
+      }
+      #userList {
+        height: 200px;
+        overflow-y: auto;
+      }
+    </style>
+    <!-- Toast container -->
+    <div class="toast-container position-fixed bottom-0 end-0 p-3">
+      <div id="toast" class="toast" role="alert" aria-live="assertive" aria-atomic="true">
+        <div class="toast-header">
+          <strong class="me-auto">Notification</strong>
+          <button type="button" class="btn-close" data-bs-dismiss="toast" aria-label="Close"></button>
+        </div>
+        <div class="toast-body"></div>
+      </div>
+    </div>
+  </head>
+  <body>
+    <!-- Auth Section -->
+    <section id="authSection">
+      <div class="container">
+        <div class="row justify-content-center">
+          <div class="col-md-6">
+            <div class="card shadow-lg blur-bg mb-4">
+              <div class="card-body p-4">
+                <h2 class="text-center mb-4">Chatify</h2>
+                <ul class="nav nav-tabs mb-4" id="authTab" role="tablist">
+                  <li class="nav-item" role="presentation">
+                    <button class="nav-link active" id="login-tab" data-bs-toggle="tab" data-bs-target="#login" type="button" role="tab">
+                      Login
+                    </button>
+                  </li>
+                  <li class="nav-item" role="presentation">
+                    <button class="nav-link" id="register-tab" data-bs-toggle="tab" data-bs-target="#register" type="button" role="tab">
+                      Register
+                    </button>
+                  </li>
+                </ul>
+                <div class="tab-content" id="authTabContent">
+                  <!-- Login -->
+                  <div class="tab-pane fade show active" id="login" role="tabpanel">
+                    <form id="loginForm">
+                      <div class="mb-3">
+                        <label for="loginUsername" class="form-label">Username</label>
+                        <input type="text" class="form-control" id="loginUsername" required />
+                        <div class="invalid-feedback">Please provide a username</div>
+                      </div>
+                      <div class="mb-3">
+                        <label for="loginPassword" class="form-label">Password</label>
+                        <input type="password" class="form-control" id="loginPassword" required />
+                        <div class="invalid-feedback">Please provide a password</div>
+                      </div>
+                      <div class="d-grid">
+                        <button class="btn btn-primary" type="submit">
+                          <i class="fas fa-sign-in-alt me-2"></i>Login
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                  <!-- Register -->
+                  <div class="tab-pane fade" id="register" role="tabpanel">
+                    <form id="registerForm">
+                      <div class="mb-3">
+                        <label for="name" class="form-label">Name</label>
+                        <input type="text" class="form-control" id="name" required />
+                        <div class="invalid-feedback">Please provide your name</div>
+                      </div>
+                      <div class="mb-3">
+                        <label for="username" class="form-label">Username</label>
+                        <input type="text" class="form-control" id="username" required />
+                        <div class="invalid-feedback">Please provide a username</div>
+                      </div>
+                      <div class="mb-3">
+                        <label for="email" class="form-label">Email</label>
+                        <input type="email" class="form-control" id="email" required />
+                        <div class="invalid-feedback">Please provide a valid email</div>
+                      </div>
+                      <div class="mb-3">
+                        <label for="password" class="form-label">Password</label>
+                        <input type="password" class="form-control" id="password" required />
+                        <div class="invalid-feedback">Please provide a valid password</div>
+                      </div>
+                      <div class="d-grid">
+                        <button class="btn btn-success" type="submit">
+                          <i class="fas fa-user-plus me-2"></i>Register
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Chat Room Section -->
+    <section id="chatRoom" class="container py-4">
+      <div class="row">
+        <div class="col-lg-9">
+          <div class="card shadow h-100 p-3 bg-light">
+            <div class="card-header bg-primary text-white">
+              <div class="d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">Realtime Chat</h5>
+                <div>
+                  <span id="welcomeUser" class="badge bg-secondary me-2"></span>
+                  <button class="btn btn-sm btn-outline-light" onclick="leaveRoom()">
+                    <i class="fas fa-door-closed"></i> Leave
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div class="card-body p-0">
+              <div class="mb-3">
+                <div class="d-flex justify-content-between align-items-center">
+                  <p id="roomStatus" class="mb-0 text-secondary"></p>
+                </div>
+                <div class="d-flex mt-2">
+                  <input type="text" class="form-control me-2" id="roomName" placeholder="Room name" />
+                  <button class="btn btn-success me-2" onclick="createRoom()">
+                    <i class="fas fa-plus me-1"></i> Create
+                  </button>
+                  <button class="btn btn-primary" onclick="joinRoom()">
+                    <i class="fas fa-door-open me-1"></i> Join
+                  </button>
+                </div>
+              </div>
+              <div id="messages" class="p-3 px-lg-5"></div>
+              <div class="card-footer border-0">
+                <form id="form" class="d-flex">
+                  <input id="input" class="form-control me-2" autocomplete="off" placeholder="Type a message..." />
+                  <button class="btn btn-primary">
+                    <i class="fas fa-paper-plane"></i>
+                  </button>
+                </form>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="col-lg-3 mt-4 mt-lg-0">
+          <div class="card shadow h-100">
+            <div class="card-header bg-dark text-white text-center">
+              <h6 class="mb-0">Room Members</h6>
+            </div>
+            <div class="card-body">
+              <ul id="userList" class="list-group list-group-flush"></ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bootstrap JS Bundle -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
+    <script>
+      // DOM
+      const socket = io();
+      const authSection = document.getElementById("authSection");
+      const chatRoom = document.getElementById("chatRoom");
+      const welcomeUser = document.getElementById("welcomeUser");
+      const roomStatus = document.getElementById("roomStatus");
+      const roomName = document.getElementById("roomName");
+      const form = document.getElementById("form");
+      const input = document.getElementById("input");
+      const messages = document.getElementById("messages");
+      const userList = document.getElementById("userList");
+      let currentUser = null;
+      let currentRoom = null;
+
+      // Toast
+      const toastEl = document.getElementById("toast");
+      const toastBody = document.getElementById("toast").querySelector(".toast-body");
+      const toast = new bootstrap.Toast(toastEl);
+
+      function showToast(message, isError = false) {
+        toastBody.textContent = message;
+        toastEl.querySelector(".toast-header").classList.remove("bg-success", "bg-danger");
+        toastEl.querySelector(".toast-header").classList.add(isError ? "bg-danger" : "bg-success");
+        toast.show();
+      }
+
+      // Form validation helper
+      function validateForm(formElement) {
+        let isValid = true;
+        const inputs = formElement.querySelectorAll("input[required]");
+        for (let input of inputs) {
+          input.classList.remove("is-invalid");
+          if (!input.value.trim()) {
+            input.classList.add("is-invalid");
+            isValid = false;
+          }
+        }
+        return isValid;
+      }
+
+      // Register
+      document.getElementById("registerForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (!validateForm(e.target)) return;
+
+        const data = {
+          name: document.getElementById("name").value,
+          username: document.getElementById("username").value,
+          email: document.getElementById("email").value,
+          password: document.getElementById("password").value,
+        };
+
+        try {
+          const res = await fetch("/register", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(data),
+          });
+
+          if (res.ok) {
+            showToast("Registration successful! Please login.", false);
+            document.getElementById("register-tab").classList.remove("active");
+            document.getElementById("register").classList.remove("active", "show");
+            document.getElementById("login-tab").classList.add("active");
+            document.getElementById("login").classList.add("active", "show");
+            e.target.reset();
+          } else {
+            const error = await res.json();
+            showToast(error.message || "Registration failed", true);
+          }
+        } catch (error) {
+          showToast("Network error. Please try again.", true);
+        }
+      });
+
+      // Login
+      document.getElementById("loginForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (!validateForm(e.target)) return;
+
+        const data = {
+          username: document.getElementById("loginUsername").value,
+          password: document.getElementById("loginPassword").value,
+        };
+
+        try {
+          const res = await fetch("/login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(data),
+          });
+
+          const result = await res.json();
+          if (result.success) {
+            currentUser = result.user;
+            welcomeUser.textContent = "Hello, " + currentUser.username;
+            authSection.style.display = "none";
+            chatRoom.style.display = "block";
+            showToast("Login successful!", false);
+            // Emit user has joined (for server to track)
+            socket.emit("userOnline", currentUser.username);
+          } else {
+            showToast("Invalid username or password", true);
+          }
+        } catch (error) {
+          showToast("Network error. Please try again.", true);
+        }
+      });
+
+      // Room management
+      function createRoom() {
+        const room = roomName.value.trim();
+        if (!room) {
+          showToast("Please enter a room name", true);
+          roomName.focus();
+          return;
+        }
+        socket.emit("createRoom", { username: currentUser.username, room });
+      }
+
+      function joinRoom() {
+        const room = roomName.value.trim();
+        if (!room) {
+          showToast("Please enter a room name", true);
+          roomName.focus();
+          return;
+        }
+        socket.emit("joinRoom", { username: currentUser.username, room });
+      }
+
+      function leaveRoom() {
+        if (!currentRoom) return;
+        socket.emit("leaveRoom", { username: currentUser.username, room: currentRoom });
+        currentRoom = null;
+        messages.innerHTML = "";
+        userList.innerHTML = "";
+        roomStatus.innerHTML = "Not in a room";
+        showToast("Left the room", false);
+      }
+
+      // Chat events
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        if (!currentRoom) {
+          showToast("Please join or create a room first", true);
+          return;
+        }
+        const msg = input.value.trim();
+        if (!msg) {
+          showToast("Message cannot be empty", true);
+          return;
+        }
+        socket.emit("chat message", {
+          room: currentRoom,
+          msg,
+          sender: currentUser.username,
+        });
+        input.value = "";
+      });
+
+      // Socket listeners
+      socket.on("roomCreated", ({ room, creator }) => {
+        if (creator === currentUser.username) {
+          currentRoom = room;
+          roomStatus.innerHTML = `You created: <strong>${room}</strong>`;
+          messages.innerHTML = "";
+          showToast(`Created room: ${room}`, false);
+        } else {
+          showToast(`Cannot join ${room}: That room already exists`, true);
+        }
+      });
+
+      socket.on("roomJoined", ({ room, users, history, isNew }) => {
+        currentRoom = room;
+        roomStatus.innerHTML = isNew
+          ? `Joined new room: <strong>${room}</strong>`
+          : `Joined room: <strong>${room}</strong> (${users.length} members)`;
+        messages.innerHTML = "";
+        // Load chat history
+        for (let msg of history) {
+          const isMe = msg.sender === currentUser.username;
+          const messageItem = document.createElement("div");
+          messageItem.className = isMe ? "message-wrap text-end" : "message-wrap";
+          if (!isMe)
+            messageItem.innerHTML = `<small class="text-secondary">${msg.sender}</small>`;
+          const bubble = document.createElement("div");
+          bubble.className = "user-message";
+          bubble.textContent = msg.msg;
+          messageItem.appendChild(bubble);
+          messages.appendChild(messageItem);
+          messages.scrollTop = messages.scrollHeight;
+        }
+        // Update user list
+        updateUserList(users);
+        showToast(`You are now in ${room}`, false);
+      });
+
+      socket.on("roomExists", ({ room }) => {
+        showToast(`Room "${room}" already exists. Create a new one or join if invited.`, true);
+      });
+
+      socket.on("roomNotFound", ({ room }) => {
+        showToast(`Room "${room}" does not exist. Create it first.`, true);
+      });
+
+      socket.on("userJoined", ({ user, users }) => {
+        updateUserList(users);
+        const messageItem = document.createElement("div");
+        messageItem.className = "text-center text-secondary py-2";
+        messageItem.textContent = `${user} joined the room`;
+        messages.appendChild(messageItem);
+        messages.scrollTop = messages.scrollHeight;
+      });
+
+      socket.on("userLeft", ({ user, users }) => {
+        updateUserList(users);
+        const messageItem = document.createElement("div");
+        messageItem.className = "text-center text-secondary py-2";
+        messageItem.textContent = `${user} left the room`;
+        messages.appendChild(messageItem);
+        messages.scrollTop = messages.scrollHeight;
+      });
+
+      socket.on("chat message", ({ sender, msg }) => {
+        const isMe = sender === currentUser.username;
+        const messageItem = document.createElement("div");
+        messageItem.className = isMe ? "message-wrap text-end" : "message-wrap";
+        if (!isMe)
+          messageItem.innerHTML = `<small class="text-secondary">${sender}</small>`;
+        const bubble = document.createElement("div");
+        bubble.className = isMe ? "user-message ms-auto" : "user-message";
+        bubble.textContent = msg;
+        messageItem.appendChild(bubble);
+        messages.appendChild(messageItem);
+        messages.scrollTop = messages.scrollHeight;
+      });
+
+      socket.on("error", (message) => {
+        showToast(message, true);
+      });
+
+      // Helper: Update user list
+      function updateUserList(users) {
+        userList.innerHTML = "";
+        for (let user of users) {
+          const li = document.createElement("li");
+          li.className = "list-group-item list-group-item-action";
+          li.innerHTML = `
+            <i class="fas fa-user-tag me-2 text-success"></i>
+            ${user}
+          `;
+          userList.appendChild(li);
+        }
+      }
+    </script>
+  </body>
+</html>
+
