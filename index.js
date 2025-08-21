@@ -341,12 +341,11 @@ process.on('uncaughtException', (err) => {
   console.error('Uncaught Exception:', err);
   process.exit(1);
 });
-mongoose.connect(`${process.env.MONGO_URI}/chatApp`).then(() => {
+mongoose.connect(`${process.env.MONGO_URI}chatApp`).then(() => {
     server.listen(3000, () => {
         console.log("🚀 Server running at http://localhost:3000");
         console.log("📊 Database connected");
     });
 }).catch(err => {
-
     console.error("Error Connecting db.")
 })
